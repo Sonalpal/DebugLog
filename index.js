@@ -5,15 +5,24 @@ const jwt = require("jsonwebtoken");
 const express = require("express");
 const mongoose = require("mongoose");
 const app = express();
+const cors = require("cors");
+app.use(cors());
 app.use(express.json());
+
 const port = process.env.PORT || 3000;
 
 
-const noteSchema = mongoose.Schema({
+const  BugLogSchema = mongoose.Schema({
   title: String,
-  content: String,
+  description: String,
+  whatFailed:String,
+  errorMessage:String,
+  solution:String,
+  tags:[String],
+  difficulty:{type:Number,min:1,max:5},
+  isPublic:{type:Boolean,default:true},
   userId:{type:mongoose.Schema.Types.ObjectId,ref:"user"},
-  createdAt: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now }
 });
 
 const userSchema = mongoose.Schema({
@@ -23,7 +32,7 @@ const userSchema = mongoose.Schema({
   createdAt:{type:Date,default:Date.now}
 });
 const User = mongoose.model("user",userSchema);
-const Note = mongoose.model("Note", noteSchema);
+const BugLog = mongoose.model("BugLog",BugLogSchema);
 mongoose
   .connect(process.env.MONGO_URI)
   .then(() => {
@@ -62,32 +71,41 @@ const tokenMiddleware = (req, res, next)=>{
 
 
 
-app.get("/notes", tokenMiddleware ,async (req, res) => {
-  const notes = await Note.find({userId:req.user.userId});
-  res.json({ message: "Here are your notes", notes });
+app.get("/bugs/public",async (req, res) => {
+  const bugs = await BugLog.find({isPublic:true})
+  .populate("userId","name")
+  .sort({createdAt: -1});
+  res.json({bugs});
+
 });
 
-app.post("/notes", tokenMiddleware , async (req, res) => {
+app.get("/bugs",tokenMiddleware,async(req,res)=>{
+ 
+  const bugs = await BugLog.find({userId:req.user.userId});
+  res.status(200).json({message:"your bugs",bugs});
+})
+
+app.post("/bugs", tokenMiddleware , async (req, res) => {
   if (!req.body || Object.keys(req.body).length === 0)
     return res.status(400).json("invalid content");
-  const note = new Note({...req.body,userId:req.user.userId});
-  await note.save();
+  const bug = new BugLog({...req.body,userId:req.user.userId});
+  await bug.save();
   res
     .status(201)
-    .json({ message: "you posted the note successfully at ", note });
+    .json({ message: "you posted the bug successfully at ", bug });
 });
 
-app.put("/notes/:id",tokenMiddleware , async (req, res) => {
-  const note = await Note.findByIdAndUpdate(req.params.id, req.body, {
+app.put("/bugs/:id",tokenMiddleware , async (req, res) => {
+  const bug = await BugLog.findByIdAndUpdate(req.params.id, req.body, {
     new: true,
   });
-  if (!note) return res.status(404).json("Not found");
-  res.json({ message: "edited successfully", note });
+  if (!bug) return res.status(404).json("Not found");
+  res.json({ message: "edited successfully", bug});
 });
 
-app.delete("/notes/:id", tokenMiddleware ,async (req, res) => {
-  const note = await Note.findByIdAndDelete(req.params.id);
-  if (!note) return res.status(404).json("Not found");
+app.delete("/bugs/:id", tokenMiddleware ,async (req, res) => {
+  const bug = await BugLog.findByIdAndDelete(req.params.id);
+  if (!bug) return res.status(404).json("Not found");
 
   res.json({ message: "deleted successfully" });
 });
